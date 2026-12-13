@@ -74,7 +74,9 @@ The flow below is the same wherever health insurance exists; only the names and 
 3. **Claim:** the hospital sends the bill to the insurer.
 4. **Decision:** the insurer pays, pays part, or **denies**.
 
-> The patient has already paid the insurer. A denial means the hospital did the work, and the insurer refuses to pay for it.
+> The patient has already paid the insurer, and the hospital has already given the treatment. A denial means the hospital isn't paid for work it has already done, until it fixes, appeals or re-bills the claim.
+
+The hospital is paid only **after** treating the patient. By the time a denial arrives, staff time, equipment and medicines are already spent, and the treatment can't be undone.
 
 **Three numbers on every claim** (our example, claim CLM-26-002443):
 
@@ -90,6 +92,32 @@ The flow below is the same wherever health insurance exists; only the names and 
 **Who the payers are, in the US:** **Medicare** (government, mainly people aged 65+) · **Medicaid** (government and states, people on low incomes) · **Commercial** (private insurers, usually through an employer).
 
 *Simplification in our practice data: it leaves out the patient's own share (co-pays and deductibles). "Expected" is the insurer's part only.*
+
+### Is a denial a loss? Not yet. How hospitals get the money back
+
+A denial is **money at risk**, not money lost. It becomes a real loss only when nobody acts in time.
+
+| Route | When it works | Example reasons |
+|---|---|---|
+| **Fix and re-send** (corrected claim) | The bill itself was wrong | Missing information (CO-16), wrong modifier (CO-4), diagnosis/code mismatch (CO-11) |
+| **Appeal** (ask the insurer to reconsider, with proof) | The care was right but paperwork or proof was missing | Prior authorization missing (CO-197), not medically necessary (CO-50) |
+| **Bill the right payer** | The wrong insurer was billed | Another insurer pays first (CO-22), coverage ended (CO-27): find the patient's current insurance |
+| **Bill the patient** (only where allowed) | The service isn't covered and the patient agreed in advance | Service not covered (CO-96). Usually **not** allowed when the hospital made the mistake |
+| **Write it off** (the real loss) | Deadlines missed, or the appeal is lost | Filed too late (CO-29), appeal window closed |
+
+Even money that is recovered costs something: staff time to rework the claim, and **months of waiting** for cash.
+
+**Where Lakeside Health's $1,201,578 of denied money stands (as of 18 Dec 2026):**
+
+| Status | Claims | Amount |
+|---|---|---|
+| ✅ Won back on appeal | 60 | $125,176 |
+| ⏳ Appeal still waiting | 56 | $89,721 |
+| ❌ Appealed and lost | 63 | $105,292 |
+| 🔶 Not appealed yet, window still open (**recoverable now**) | 325 | $691,814 |
+| ⛔ Never appealed, window closed (**lost for good**) | 98 | $189,575 |
+
+So most of the denied money is **still recoverable**, if the team acts before the deadlines. That's exactly what the "Recover these" list on the dashboard is for.
 
 **Common denial reasons** (each has a standard US code, e.g. **CO-197**):
 
