@@ -270,7 +270,8 @@ git-ignored; each learner creates their own.
 - **Snowflake logins:** key-pair login (`SNOWFLAKE_PRIVATE_KEY_FILE`) is recommended; Snowflake blocks password
   logins for service users. Password login still works where your account allows it.
 - **Other AI models:** set `LLM_PROVIDER=openai_compatible` with `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`
-  (OpenAI, Gemini, Groq, OpenRouter, or Ollama on your laptop). Only the Anthropic path has been tested end to end.
+  (OpenAI, Gemini, Groq, OpenRouter, or Ollama on your laptop). The Anthropic call is the same request as before;
+  the OpenAI-compatible path is new and not yet tested with a live provider.
 - **Dates:** the design step uses a date or timestamp column as the time column. If the data stops part-way through
   its last month, the design step notes that in the footer and the month-over-month arrows compare the last two
   complete months. A month column has no days, so it is judged by the day-level date columns in the same table;
