@@ -154,10 +154,10 @@ A **KPI** (key performance indicator) is a number the business tracks. Write eve
 |---|---|
 | Name | |
 | Business question | |
-| Numerator (what you count on top) | |
-| Denominator (what you divide by) | |
+| What you count (top of the fraction) | |
+| Out of what (bottom of the fraction) | |
 | What is excluded, and why | |
-| Grain (what one row is) | |
+| One row is (the "grain") | |
 | Format | |
 | Owner | |
 | Target (if any) | |
@@ -166,10 +166,10 @@ A **KPI** (key performance indicator) is a number the business tracks. Write eve
 | Field | Value |
 |---|---|
 | Business question | What share of our claims do insurers refuse? |
-| Numerator | Denied + partially paid claims |
-| Denominator | Decided claims (pending excluded) |
+| What we count | Denied + partially paid claims |
+| Out of what | Decided claims (pending excluded) |
 | Excluded | Pending claims: no decision yet |
-| Grain | One row = one claim, first decision only |
+| One row is | One claim, first decision only |
 | Format | Percent, 1 decimal |
 | Result | **10.4%** |
 
@@ -197,8 +197,8 @@ None of them is wrong. **Not writing down which one you chose is what's wrong.**
 | Field | Value |
 |---|---|
 | Business question | When we appeal a denial, how often do we win? |
-| Numerator | Appeals overturned (we won) |
-| Denominator | Appeals already decided (won + lost) |
+| What we count | Appeals overturned (we won) |
+| Out of what | Appeals already decided (won + lost) |
 | Excluded | Pending appeals: no decision yet |
 | Result | 60 ÷ 123 = **48.8%** (counting pending appeals too would wrongly give 60 ÷ 179 = 33.5%) |
 
@@ -229,6 +229,11 @@ It has four sheets:
 # Part B: Build it yourself
 
 You will need about **2 hours** the first time. Everything here is free (trials included).
+
+> **New to the terminal?** The *terminal* is a window where you type commands instead of clicking.
+> On a Mac: press **Cmd + Space**, type **Terminal**, press Enter. On Windows: use **PowerShell** or **WSL**.
+> In this guide, every grey box with commands can be copied and pasted into the terminal, one line at a time.
+> If a command fails, copy the error into Claude and ask what to fix.
 
 ## 8. What you need
 
@@ -286,6 +291,8 @@ cd AI_Business_Intelligence
 python3 -m pip install --user -r requirements.txt
 cp .env.example .env
 ```
+
+**What is `.env`?** A small text file in the project folder that holds your settings and secret keys. The project reads it; you never share it.
 
 > ⚠️ **Never paste passwords or keys into a chat with an AI.** They go in `.env` on your own laptop only. Close the file after saving, so no editor saves an old copy over it.
 
@@ -372,7 +379,7 @@ Add your Metabase admin email and a password you choose to `.env` (`METABASE_ADM
 
 ## 14. Choose your AI model (any provider works)
 
-The AI model writes the dashboard summary and answers chatbot questions. Set these in `.env`:
+The AI model writes the dashboard summary and answers chatbot questions. It needs an **API key**: a long secret code, like a password, that lets a program use a service on your behalf (and charges usage to your account). Set these in `.env`:
 
 | Provider | `LLM_PROVIDER` | `LLM_BASE_URL` | Example `LLM_MODEL` | Key from |
 |---|---|---|---|---|
@@ -404,13 +411,13 @@ python3 flow.py build             && python3 flow.py approve build
 python3 flow.py chatbot           && python3 flow.py approve chatbot
 ```
 
-Every KPI formula is tested in Snowflake on import; a broken one is rejected. `build` ends with a QA report comparing every dashboard number with Snowflake.
+Every KPI formula is tested in Snowflake on import; a broken one is rejected. `build` ends with a check report (QA, quality assurance) comparing every dashboard number with Snowflake.
 
 ## 16. Tableau (optional)
 
 1. Start a **Tableau Cloud** free trial (14 days). It also activates **Tableau Desktop**: on the activation screen choose "sign in to a server".
 2. Turn on tokens: **Settings → General → Personal Access Tokens** (allow users to create them).
-3. Create one: **your avatar → My Account Settings → Personal Access Tokens → Create**. Copy the secret (shown only once) into `.env`:
+3. Create a **personal access token** (Tableau's version of an API key: a secret code that lets scripts sign in as you): **your avatar → My Account Settings → Personal Access Tokens → Create**. Copy the secret (shown only once) into `.env`:
 
 ```
 TABLEAU_SITE_URL=https://<your-pod>.online.tableau.com/#/site/<your-site>/home
@@ -452,6 +459,21 @@ The last line publishes the dashboard and prints its link. To refresh after the 
 
 | Term | Meaning |
 |---|---|
+| AI agent | An AI that doesn't just chat: it uses tools (like Snowflake or Tableau) and does work step by step |
+| API key / token | A secret code, like a password, that lets a program use a service on your behalf |
+| CFO | Chief Financial Officer: the head of finance |
+| Co-pay / deductible | The patient's own share of a bill (not included in our practice data) |
+| Dashboard | A page of charts and numbers that leaders look at |
+| Docker | A free tool that runs programs like Metabase in a sealed box on your laptop |
+| `.env` | A private text file in the project folder holding your settings and secret keys |
+| In-network | A hospital that has a contract with an insurer, with agreed prices and rules |
+| KPI | Key performance indicator: a number the business tracks, defined by a recipe card |
+| Numerator / denominator | The top / bottom of a fraction: "what we count" / "out of what" |
+| Query | A question asked to a database, usually written in SQL |
+| QA | Quality assurance: checking that the numbers are right |
+| SQL | The language used to ask a database questions |
+| Terminal | A window where you type commands instead of clicking |
+| YAML | A simple text format for settings files (the `.yaml` files in the project) |
 | Claim | A bill the hospital sends an insurer for one visit |
 | Payer | The insurer |
 | Denial | The insurer refuses all or part of a claim |
