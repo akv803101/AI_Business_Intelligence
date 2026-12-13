@@ -8,6 +8,9 @@ the numbers are right. You stay in control: nothing moves to the next step until
 
 This is a teaching project: *this is how it is done, automated.* The code is small and readable on purpose.
 
+**New here?** The [Demo 1 learner handout](docs/demo1-learner-handout.md) explains the ideas in plain English
+(using a synthetic hospital-claims example) and walks through the whole setup step by step.
+
 ---
 
 ## About
