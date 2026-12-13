@@ -15,8 +15,8 @@ import yaml
 
 from flow import WORK, ask_claude, active_profile
 
-DESIGN, CALCS, OUT = (os.path.join(WORK, f) for f in ("design.yaml", "tableau_calcs.yaml", "tableau.twb"))
-FORMATS = {"percent": ("real", "p0.0%"), "integer": ("integer", "n#,##0"),
+DESIGN, CALCS, OUT = (os.path.join(WORK, f) for f in (os.environ.get("TABLEAU_SPEC", "design.yaml"), "tableau_calcs.yaml", "tableau.twb"))
+FORMATS = {"percent": ("real", "p0.0%"), "integer": ("integer", "n#,##0"), "usd": ("real", 'c"$"#,##0;-"$"#,##0'),
            "minutes": ("real", "n#,##0.0;-#,##0.0"), "decimal2": ("real", "n#,##0.00")}
 ATTR = {"'": "&apos;", '"': "&quot;"}
 STYLE = ("<zone-style><format attr='border-color' value='#000000' /><format attr='border-style' value='none' />"
@@ -134,16 +134,31 @@ def build(template_path):
                          "pivot='key' type='quantitative' />")
         return "".join([raw[c] for c in sorted(cols)] + [calc_column(kid)] + list(insts.values()))
 
-    def view_filters():
-        """The same filters on every sheet, so the dashboard filters can steer all of them."""
+    def view_filters(x_drop_null=None, sort=""):
+        """The same filters on every sheet, so the dashboard filters can steer all of them. A bar chart also leaves
+        out rows whose category is empty (for example paid claims have no denial reason)."""
         out, slices = "", ""
+        if x_drop_null:
+            lvl = f"none:{x_drop_null}:nk"
+            out += (f"<filter class='categorical' column='[{ds}].[{lvl}]'><groupfilter function='except' "
+                    f"user:ui-domain='database' user:ui-enumeration='exclusive' user:ui-marker='enumerate'>"
+                    f"<groupfilter function='level-members' level='[{lvl}]' />"
+                    f"<groupfilter function='member' level='[{lvl}]' member='%null%' /></groupfilter></filter>")
+            slices += f"<column>[{ds}].[{lvl}]</column>"
         for f in filters:
             _, pre, suf, _ = fdim(f)
             inst_ = f"{pre}:{f['column']}:{suf}"
             out += (f"<filter class='categorical' column='[{ds}].[{inst_}]'><groupfilter function='level-members' "
                     f"level='[{inst_}]' user:ui-enumeration='all' user:ui-marker='enumerate' /></filter>")
             slices += f"<column>[{ds}].[{inst_}]</column>"
-        return out + (f"<slices>{slices}</slices>" if slices else "")
+        return out + sort + (f"<slices>{slices}</slices>" if slices else "")
+
+    def sort_xml(it, kid):
+        """Bars biggest first."""
+        if it["type"] != "bar" or dim(it["x"])[1] != "none":
+            return ""
+        return (f"<sort class='computed' column='{inst(it['x'])}' direction='DESC' "
+                f"using='[{ds}].[usr:{calc_id(kid)}:qk]' />")
 
     def inst(x):
         _, pre, suf, _ = dim(x)
@@ -176,10 +191,11 @@ def build(template_path):
         sheets.append(
             f"<worksheet name='{attr(name)}'>{title}<table><view><datasources><datasource caption='{attr(caption)}' name='{ds}' />"
             f"</datasources><datasource-dependencies datasource='{ds}'>{dep}</datasource-dependencies>"
-            f"{view_filters()}<aggregation value='true' /></view><style />"
+            f"{view_filters(it['x'] if it['type'] == 'bar' and dim(it['x'])[1] == 'none' else None, sort_xml(it, kid))}"
+            f"<aggregation value='true' /></view><style />"
             f"<panes><pane selection-relaxation-option='selection-relaxation-allow'><view><breakdown value='auto' /></view>"
             f"{pane}{value_style}</pane></panes><rows>{rows_}</rows><cols>{cols_}</cols></table>"
-            f"<simple-id uuid='{{{str(uuid.uuid4()).upper()}}}' /></worksheet>")
+            f"</worksheet>")
 
     rows = max(i["row"] + i["size_y"] for i in d["layout"])
     top = 7200 if filters else 800  # a strip of filters sits above the design's layout
@@ -200,7 +216,7 @@ def build(template_path):
             else:
                 runs = [t.replace("{{title}}", d["meta"]["title"]).replace("{{period_label}}", period_label(d))]
             zones.append(text_zone(zid, it, runs, place))
-        else:
+        elif "_sheet" in it:  # items this builder cannot draw (e.g. custom SQL cards) are left out
             zones.append(f"<zone {place(it)} id='{zid}' name='{attr(it['_sheet'])}'>{STYLE}</zone>")
     host = sorted(used)[0] if used else ""
     for i, f in enumerate(filters):  # one drop-down per filter, side by side along the top
@@ -211,12 +227,12 @@ def build(template_path):
                      f"param='[{ds}].[{pre}:{f['column']}:{suf}]' type-v2='filter' w='{width - 400}' "
                      f"x='{800 + i * width}' y='800'>{STYLE}</zone>")  # a drop-down, so the list is not cut off
     dash = d["meta"]["title"]
-    dashboards = (f"<dashboards><dashboard enable-sort-zone-taborder='true' name='{attr(dash)}'><style />"
+    dashboards = (f"<dashboards><dashboard name='{attr(dash)}'><style />"
                   f"<size maxheight='1200' maxwidth='1200' minheight='1200' minwidth='1200' sizing-mode='fixed' />"
                   f"<zones><zone h='100000' id='4' type-v2='layout-basic' w='100000' x='0' y='0'>{''.join(zones)}"
                   f"<zone-style><format attr='border-color' value='#000000' /><format attr='border-style' value='none' />"
                   f"<format attr='border-width' value='0' /><format attr='margin' value='8' /></zone-style></zone></zones>"
-                  f"<simple-id uuid='{{{str(uuid.uuid4()).upper()}}}' /></dashboard></dashboards>")
+                  f"</dashboard></dashboards>")
     cards = ("<cards><edge name='left'><strip size='160'><card type='pages' /><card type='filters' /><card type='marks' /></strip>"
              "</edge><edge name='top'><strip size='31'><card type='columns' /></strip><strip size='31'><card type='rows' /></strip>"
              "<strip size='31'><card type='title' /></strip></edge></cards>")

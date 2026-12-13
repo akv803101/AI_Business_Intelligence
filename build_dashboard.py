@@ -1,8 +1,8 @@
 """Build the Metabase dashboard described in the approved design (design.yaml), or QA it.
 
   python build_dashboard.py build   # cards + dashboard + layout
-  python build_dashboard.py narrate # Claude writes narrative.md from the data (needs ANTHROPIC_API_KEY)
-  python build_dashboard.py ask     # chat with the data in plain English (needs ANTHROPIC_API_KEY)
+  python build_dashboard.py narrate # Claude writes narrative.md from the data (needs an AI key, see aiconn.py)
+  python build_dashboard.py ask     # chat with the data in plain English (needs an AI key, see aiconn.py)
   python build_dashboard.py qa      # re-compute KPIs in Snowflake, compare with Metabase, write qa_report.md
 
 Everything dataset-specific comes from the spec; credentials come from .env.
@@ -75,11 +75,13 @@ def run_sql(db_id, sql):
 
 
 def find_db():
-    return next(d["id"] for d in api("GET", "/api/database")["data"] if d["engine"] == "snowflake")
+    import aiconn
+    return aiconn.metabase_db_id(api("GET", "/api/database")["data"], ENV)
 
 
 def fmt_settings(fmt):
     s = {"number_style": "percent", "decimals": 1} if fmt == "percent" else \
+        {"number_style": "currency", "currency": "USD", "currency_style": "symbol", "decimals": 0} if fmt == "usd" else \
         {"decimals": 1} if fmt == "minutes" else {"decimals": 2} if fmt == "decimal2" else {"decimals": 0}
     return {'["name","value"]': s}
 
@@ -99,19 +101,35 @@ def where():
 
 
 def card_for(item, db_id, fields):
-    """One native-SQL card for a kpi tile or a chart."""
+    """One native-SQL card for a kpi tile, a chart, or a custom SQL card.
+
+    Custom card (type 'sql'): {id, type: sql, title, display: table|row|bar|line|funnel|..., sql, settings}.
+    In its sql, {{source}} is the view and {{where}} the WHERE clause the dashboard filters plug into, so tables,
+    heatmaps and funnels follow the same filters as the charts. settings = Metabase visualization settings."""
+    if item["type"] == "sql":
+        sql = item["sql"].replace("{{source}}", SOURCE).replace("{{where}}", where())
+        return api("POST", "/api/card", {
+            "name": item["title"], "type": "question", "display": item.get("display", "table"),
+            "visualization_settings": item.get("settings", {}),
+            "dataset_query": {"database": db_id, "type": "native",
+                              "native": {"query": sql, "template-tags": tags(fields)}}})
     kpi = KPIS[item["kpi"] if item["type"] == "kpi" else item["y"]]
     if item["type"] == "kpi":
-        sql, display, name = f"SELECT {kpi['sql']} AS value FROM {SOURCE} {where()}", "scalar", kpi["name"]
+        sql, display, name = f"SELECT {kpi['sql']} AS \"value\" FROM {SOURCE} {where()}", "scalar", kpi["name"]
         vs = {"scalar.field": "value", "column_settings": fmt_settings(kpi["format"])}
+        if kpi["format"] == "usd":  # tiles are narrow: show $1.20M or $692K rather than letting Metabase round to $1M
+            big = abs(float(kpi.get("value") or 0)) >= 1_000_000
+            vs["column_settings"]['["name","value"]'].update(
+                {"scale": 0.000001, "suffix": "M", "decimals": 2} if big else {"scale": 0.001, "suffix": "K", "decimals": 0})
     else:
         x = item["x"]
         xs = month_sql(x) if x == month_col() else x
         order = "1" if item["type"] == "line" else "2 DESC"
-        sql = f"SELECT {xs} AS dim, {kpi['sql']} AS value FROM {SOURCE} {where()} GROUP BY 1 ORDER BY {order}"
+        only = f" AND ({item['filter']})" if item.get("filter") else ""   # e.g. leave out rows with no category
+        sql = f"SELECT {xs} AS \"dim\", {kpi['sql']} AS \"value\" FROM {SOURCE} {where()}{only} GROUP BY 1 ORDER BY {order}"
         display, name = ("line" if item["type"] == "line" else "bar"), item["title"]
         vs = {"graph.dimensions": ["dim"], "graph.metrics": ["value"], "graph.show_values": item["type"] == "bar",
-              "graph.x_axis.title_text": x.replace("_", " ").title(), "graph.y_axis.title_text": kpi["name"],
+              "graph.x_axis.title_text": item.get("x_title") or x.replace("_", " ").title(), "graph.y_axis.title_text": kpi["name"],
               "series_settings": {"value": {"color": STYLE["accent"], "title": kpi["name"]}},
               "column_settings": fmt_settings(kpi["format"]), "legend.is_reversed": False}
         if item.get("goal"):
@@ -139,7 +157,7 @@ def partial_month_label(db_id=None):
 def mom_title(db_id, kpi):
     """Latest complete month vs the one before it, as text with an arrow (used when the tile is a plain scalar).
     A partial last month is skipped, so the arrow never compares a short month with a full one."""
-    if not month_col():
+    if not month_col() or SPEC["meta"].get("comparison") == "none":
         return kpi["name"]
     skip = 1 if partial_month_label(db_id) else 0
     rows = run_sql(db_id, f"SELECT {month_sql(month_col())} m, {kpi['sql']} "
@@ -230,9 +248,10 @@ def get_facts():
     for item in SPEC["layout"]:
         if item.get("x") and item["x"] != mc:
             k = KPIS[item["y"]]
+            only = f" WHERE {item['filter']}" if item.get("filter") else ""
             out["by_dimension"][item["title"]] = {
                 str(a): round(float(b), 4) for a, b in
-                run_sql(db_id, f"SELECT {item['x']}, {k['sql']} FROM {SOURCE} GROUP BY 1 ORDER BY 2 DESC")}
+                run_sql(db_id, f"SELECT {item['x']}, {k['sql']} FROM {SOURCE}{only} GROUP BY 1 ORDER BY 2 DESC")}
     return out
 
 
@@ -241,9 +260,10 @@ def facts():
 
 
 def narrate():
-    """Ask Claude to write narrative.md from the facts. Run before `build` so the dashboard picks it up."""
-    if not ENV.get("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is empty in .env")
+    """Ask the AI model to write narrative.md from the facts. Run before `build` so the dashboard picks it up."""
+    import aiconn
+    if aiconn.llm_problem(ENV):
+        sys.exit(aiconn.llm_problem(ENV))
     f = get_facts()
     sem_path = os.path.join(WORK, "semantic_model.yaml")
     defs = ""
@@ -284,24 +304,10 @@ def narrate():
 
 
 def ask_claude(messages, system=""):
-    """messages: a prompt string or a chat history [{role, content}, ...]."""
-    if isinstance(messages, str):
-        messages = [{"role": "user", "content": messages}]
-    body = {"model": ENV.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"), "max_tokens": 4000, "messages": messages}
-    if system:
-        body["system"] = system
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages", method="POST", data=json.dumps(body).encode(),
-        headers={"content-type": "application/json", "x-api-key": ENV["ANTHROPIC_API_KEY"],
-                 "anthropic-version": "2023-06-01"})
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            out = json.loads(r.read())
-        if out.get("stop_reason") == "max_tokens":  # thinking tokens count toward the limit
-            sys.exit("Claude response was cut off (max_tokens); raise it in ask_claude")
-        return "".join(b["text"] for b in out["content"] if b["type"] == "text")
-    except urllib.error.HTTPError as e:
-        sys.exit(f"Claude API -> {e.code}: {e.read().decode()[:300]}")
+    """messages: a prompt string or a chat history [{role, content}, ...]. Uses the AI model set in .env
+    (Anthropic by default; any OpenAI-compatible provider or a local model also works, see aiconn.py)."""
+    import aiconn
+    return aiconn.llm_complete(ENV, messages, system=system, max_tokens=4000, timeout=180)
 
 
 def unsupported_numbers(text, f):
@@ -381,8 +387,9 @@ def show_table(cols, rows):
 
 def ask():
     """Chat with the data: python build_dashboard.py ask ["question" "follow-up" ...]. Blank line quits."""
-    if not ENV.get("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is empty in .env")
+    import aiconn
+    if aiconn.llm_problem(ENV):
+        sys.exit(aiconn.llm_problem(ENV))
     db_id, queue = find_db(), sys.argv[2:]
     system, history = ask_context(db_id), []
     while True:
@@ -433,11 +440,8 @@ def ask():
 
 # ---------------------------------------------------------------- qa
 def qa():
-    import snowflake.connector
-    conn = snowflake.connector.connect(
-        account=ENV["SNOWFLAKE_ACCOUNT"].removesuffix(".snowflakecomputing.com"), user=ENV["SNOWFLAKE_USER"],
-        password=ENV["SNOWFLAKE_PASSWORD"], warehouse=ENV["SNOWFLAKE_WAREHOUSE"], role=ENV["SNOWFLAKE_ROLE"],
-        database=ENV["SNOWFLAKE_DATABASE"], schema=ENV["SNOWFLAKE_SCHEMA"])
+    import aiconn
+    conn = aiconn.snowflake_connect(ENV)
     cur = conn.cursor()
     by_name = {}  # newest live scalar card per KPI name
     for c in sorted(api("GET", "/api/card"), key=lambda c: c["id"]):

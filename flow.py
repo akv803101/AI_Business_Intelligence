@@ -138,12 +138,9 @@ def src(e):
 
 
 def connect_snowflake():
-    import snowflake.connector
+    import aiconn
     e = load_env()
-    return snowflake.connector.connect(
-        account=e["SNOWFLAKE_ACCOUNT"].strip().removeprefix("https://").removesuffix("/").removesuffix(".snowflakecomputing.com"),
-        user=e["SNOWFLAKE_USER"], password=e["SNOWFLAKE_PASSWORD"], warehouse=e["SNOWFLAKE_WAREHOUSE"],
-        role=e["SNOWFLAKE_ROLE"], database=e["SNOWFLAKE_DATABASE"], schema=e["SNOWFLAKE_SCHEMA"]), e
+    return aiconn.snowflake_connect(e), e
 
 
 def query(cur, sql, params=None):
@@ -254,32 +251,17 @@ def profile_one(cur, e, view, raw=True):
 
 KPI_FILE = os.path.join(WORK, "kpis.yaml")
 KPI_COLS = ["id", "name", "definition", "sql", "format", "target", "target_note"]
-FORMATS = "integer, percent, minutes, decimal2"
+FORMATS = "integer, usd, percent, minutes, decimal2"
 
 
 def ask_claude(prompt):
-    import urllib.request, urllib.error
-    e = load_env()
-    if not e.get("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is empty in .env")
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages", method="POST",
-        data=json.dumps({"model": e.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"), "max_tokens": 8000,
-                         "messages": [{"role": "user", "content": prompt}]}).encode(),
-        headers={"content-type": "application/json", "x-api-key": e["ANTHROPIC_API_KEY"],
-                 "anthropic-version": "2023-06-01"})
-    try:
-        with urllib.request.urlopen(req, timeout=240) as r:
-            out = json.loads(r.read())
-    except urllib.error.HTTPError as err:
-        sys.exit(f"Claude API -> {err.code}: {err.read().decode()[:300]}")
-    if out.get("stop_reason") == "max_tokens":
-        sys.exit("Claude response was cut off (max_tokens)")
-    return "".join(b["text"] for b in out["content"] if b["type"] == "text")
+    """Ask the configured AI model (Anthropic by default; see aiconn.py for other providers)."""
+    import aiconn
+    return aiconn.llm_complete(load_env(), prompt, max_tokens=8000, timeout=240)
 
 
 def show(v, fmt):
-    return {"percent": f"{v:.1%}", "integer": f"{v:,.0f}", "minutes": f"{v:,.1f}"}.get(fmt, f"{v:,.2f}")
+    return {"percent": f"{v:.1%}", "integer": f"{v:,.0f}", "usd": f"${v:,.0f}", "minutes": f"{v:,.1f}"}.get(fmt, f"{v:,.2f}")
 
 
 def validate(cur, source, kpis):
@@ -875,7 +857,8 @@ def chatbot():
         req = urllib.request.Request(env["METABASE_URL"].rstrip("/") + path, method=method, headers=headers,
                                      data=json.dumps(body).encode() if body is not None else None)
         return json.loads(urllib.request.urlopen(req, timeout=120).read() or b"{}")
-    db = next(d["id"] for d in api("GET", "/api/database")["data"] if d["engine"] == "snowflake")
+    import aiconn
+    db = aiconn.metabase_db_id(api("GET", "/api/database")["data"], load_env())
     t = sem["tables"][0]
     table = next(x for x in api("GET", f"/api/database/{db}/metadata?include_hidden=true")["tables"]
                  if x["name"] == t["name"])

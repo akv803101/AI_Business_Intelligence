@@ -23,7 +23,8 @@ automates the path and keeps a person in charge of every decision along it.
   script, and plain files you can read and edit (Excel for KPIs and meanings, YAML for the design).
 - **What it has been tested on:** support tickets, insurance claims (with joins), and sales orders on Snowflake's
   free TPC-H sample data, in a different database from the one used for the views. See `examples/sales_orders/`.
-- **Scope today:** Snowflake and Metabase. Tableau has a workbook generator; Power BI is not built.
+- **Scope today:** Snowflake, Metabase and Tableau Cloud (published and checked through its API, no Desktop clicks).
+  Power BI is not built.
   See [Current status and limits](#current-status-and-limits).
 
 ## Contents
@@ -233,7 +234,13 @@ and schema, so the view must live where Metabase can see it.
 |---|---|
 | `flow.py` | The gated nine-step flow |
 | `build_dashboard.py` | Metabase builder, QA against Snowflake, AI summary, and `ask` |
-| `tableau_build.py` | Generates a Tableau workbook from the approved design (see limits) |
+| `tableau_build.py` | Generates a Tableau workbook from an approved design (opens in Tableau Desktop 2026.2+ and Tableau Cloud) |
+| `tableau_publish_extract.py` | Copies a Snowflake view into a Tableau extract and publishes it to Tableau Cloud |
+| `tableau_template.py` | Writes the starting workbook that points at the published data source (no Desktop needed) |
+| `tableau_rest.py` | Small Tableau Cloud client: sign in with a token, publish, render images, query data |
+| `tableau_mcp.sh`, `.mcp.json.example` | Starts Tableau's official connector so Claude can ask Tableau questions in plain English |
+| `aiconn.py` | Snowflake login (key file or password) and the AI model (Anthropic or any OpenAI-compatible provider) |
+| `demo_data/rcm/` | Synthetic US hospital claims and denials (6,000 claims): generator, loader, KPIs, meanings, designs |
 | `CLAUDE.md` | The rules Claude follows in this project |
 | `STARTER_PROMPT.md` | The prompt to paste into Claude Code to start |
 | `examples/sales_orders/` | A finished run on Snowflake's free TPC-H sample data: what every step produces, plus the generality test results |
@@ -257,9 +264,13 @@ git-ignored; each learner creates their own.
   and the fresh-install path of `metabase_setup.py` were checked on the author's machine only (the SQL was not run).
 - **Verified through APIs, not on screen.** Look at the dashboard in your browser before you share it.
 - **Snowflake only.** Other warehouses and file uploads are not supported.
-- **Metabase is the ready tool.** Tableau has a workbook generator (`tableau_build.py`) that needs a template
-  workbook on your published data source and a Claude session with the Tableau connector; it is not part of
-  `flow.py build`. Power BI is not built.
+- **Metabase is built by `flow.py build`.** Tableau is a separate path: `tableau_publish_extract.py` →
+  `tableau_template.py` → `tableau_build.py`, then publish. Its builder draws KPI tiles, bars and lines only (no
+  tables or heatmaps); Metabase dashboards can also hold custom SQL cards. Power BI is not built.
+- **Snowflake logins:** key-pair login (`SNOWFLAKE_PRIVATE_KEY_FILE`) is recommended; Snowflake blocks password
+  logins for service users. Password login still works where your account allows it.
+- **Other AI models:** set `LLM_PROVIDER=openai_compatible` with `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`
+  (OpenAI, Gemini, Groq, OpenRouter, or Ollama on your laptop). Only the Anthropic path has been tested end to end.
 - **Dates:** the design step uses a date or timestamp column as the time column. If the data stops part-way through
   its last month, the design step notes that in the footer and the month-over-month arrows compare the last two
   complete months. A month column has no days, so it is judged by the day-level date columns in the same table;

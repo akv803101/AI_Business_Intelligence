@@ -21,10 +21,14 @@ def load_env():
 
 
 env = load_env()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import aiconn
 for k in ("METABASE_URL", "METABASE_ADMIN_EMAIL", "METABASE_ADMIN_PASSWORD", "SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER",
-          "SNOWFLAKE_PASSWORD", "SNOWFLAKE_WAREHOUSE", "SNOWFLAKE_DATABASE", "SNOWFLAKE_ROLE"):
+          "SNOWFLAKE_WAREHOUSE", "SNOWFLAKE_DATABASE", "SNOWFLAKE_ROLE"):
     if not env.get(k):
         sys.exit(f"{k} is empty in .env")
+if not aiconn.snowflake_login_set(env):
+    sys.exit("Set SNOWFLAKE_PRIVATE_KEY_FILE (key-pair login) or SNOWFLAKE_PASSWORD in .env")
 BASE = env["METABASE_URL"].rstrip("/")
 
 
@@ -78,17 +82,17 @@ else:
 
 # 3. Snowflake database, then sync
 st, dbs = call("GET", "/api/database", headers=hdr)
-existing = [d for d in dbs.get("data", []) if d["engine"] == "snowflake"]
+# Several Snowflake connections can live side by side; this project's is the one for SNOWFLAKE_DATABASE.
+existing = [d for d in dbs.get("data", []) if d["engine"] == "snowflake"
+            and str(d["details"].get("db", "")).upper() == env["SNOWFLAKE_DATABASE"].upper()]
 if existing:
     db = existing[0]
     print("Snowflake database: already added, id", db["id"])
 else:
-    details = {  # no schema filter: views the model step creates must be visible to Metabase too
-        "account": env["SNOWFLAKE_ACCOUNT"].strip().removeprefix("https://").removesuffix("/").removesuffix(".snowflakecomputing.com"),
-        "user": env["SNOWFLAKE_USER"], "password": env["SNOWFLAKE_PASSWORD"], "warehouse": env["SNOWFLAKE_WAREHOUSE"],
-        "db": env["SNOWFLAKE_DATABASE"], "role": env["SNOWFLAKE_ROLE"]}
-    st, db = call("POST", "/api/database", {"name": "Snowflake", "engine": "snowflake", "is_full_sync": True,
-                                            "details": details}, hdr)
+    # no schema filter: views the model step creates must be visible to Metabase too
+    details = aiconn.metabase_snowflake_details(env)
+    st, db = call("POST", "/api/database", {"name": f"Snowflake {env['SNOWFLAKE_DATABASE']}", "engine": "snowflake",
+                                            "is_full_sync": True, "details": details}, hdr)
     if st >= 300:
         fail("add database", db)
     print("Snowflake database: added, id", db["id"])

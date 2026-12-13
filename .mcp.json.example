@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tableau": {
+      "command": "./tableau_mcp.sh",
+      "args": []
+    }
+  }
+}

@@ -12,7 +12,8 @@ ENV_PATH, EXAMPLE_PATH = os.path.join(HERE, ".env"), os.path.join(HERE, ".env.ex
 FIELDS = [
     ("SNOWFLAKE_ACCOUNT", "Snowflake account (for example myorg-myaccount; no .snowflakecomputing.com needed)", False, ""),
     ("SNOWFLAKE_USER", "Snowflake user (a read-only one)", False, ""),
-    ("SNOWFLAKE_PASSWORD", "Snowflake password", True, ""),
+    ("SNOWFLAKE_PRIVATE_KEY_FILE", "Snowflake private key file (full path to your .p8; leave empty to use a password)", False, ""),
+    ("SNOWFLAKE_PASSWORD", "Snowflake password (only if you have no key file)", True, ""),
     ("SNOWFLAKE_WAREHOUSE", "Snowflake warehouse", False, ""),
     ("SNOWFLAKE_DATABASE", "Snowflake database", False, ""),
     ("SNOWFLAKE_SCHEMA", "Snowflake schema", False, ""),
@@ -20,9 +21,14 @@ FIELDS = [
     ("METABASE_URL", "Metabase URL", False, "http://localhost:3000"),
     ("METABASE_ADMIN_EMAIL", "Metabase admin email (you choose it; used on first setup)", False, ""),
     ("METABASE_ADMIN_PASSWORD", "Metabase admin password (you choose it; a long, unusual one, 14+ characters is safest)", True, ""),
-    ("ANTHROPIC_API_KEY", "Anthropic API key (needed for the AI steps)", True, ""),
+    ("LLM_PROVIDER", "AI provider: anthropic, or openai_compatible (OpenAI, Gemini, Groq, OpenRouter, Ollama...)", False, "anthropic"),
+    ("LLM_BASE_URL", "AI base URL (only for openai_compatible, e.g. http://localhost:11434/v1 for Ollama)", False, ""),
+    ("LLM_MODEL", "AI model name (empty = Claude Sonnet for anthropic)", False, ""),
+    ("LLM_API_KEY", "AI API key (Anthropic or your provider's; not needed for a local model)", True, ""),
 ]
-REQUIRED = [f[0] for f in FIELDS]
+# Login (key file or password) and the AI settings are checked separately, so they are not "required" one by one.
+OPTIONAL = {"SNOWFLAKE_PRIVATE_KEY_FILE", "SNOWFLAKE_PASSWORD", "LLM_PROVIDER", "LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"}
+REQUIRED = [f[0] for f in FIELDS if f[0] not in OPTIONAL]
 
 
 def read_env():
@@ -36,7 +42,10 @@ def read_env():
 
 
 def missing(env):
-    return [k for k in REQUIRED if not env.get(k, "").strip()]
+    left = [k for k in REQUIRED if not env.get(k, "").strip()]
+    if not (env.get("SNOWFLAKE_PRIVATE_KEY_FILE", "").strip() or env.get("SNOWFLAKE_PASSWORD", "").strip()):
+        left.append("SNOWFLAKE_PRIVATE_KEY_FILE or SNOWFLAKE_PASSWORD")
+    return left
 
 
 def init_env():
@@ -47,7 +56,7 @@ def init_env():
     for name, question, secret, default in FIELDS:
         have = env.get(name, "").strip()
         if secret:
-            shown = "set, Enter to keep" if have else "required" if name != "ANTHROPIC_API_KEY" else "Enter to skip"
+            shown = "set, Enter to keep" if have else "Enter to skip"
             ans = getpass.getpass(f"{question} [{shown}]: ").strip()
         else:
             shown = have or default
@@ -89,8 +98,7 @@ def doctor():
     if not os.path.exists(ENV_PATH):
         check(".env file", "FAIL", "Run: python flow.py init")
     else:
-        check("settings in .env", "FAIL" if [k for k in left if k != "ANTHROPIC_API_KEY"] else "PASS",
-              f"Empty: {', '.join(k for k in left if k != 'ANTHROPIC_API_KEY')}. Run: python flow.py init")
+        check("settings in .env", "FAIL" if left else "PASS", f"Empty: {', '.join(left)}. Run: python flow.py init")
     check("Python 3.9 or newer", "PASS" if sys.version_info >= (3, 9) else "FAIL", "Install a newer Python.")
     gone = []
     for mod in ("yaml", "openpyxl", "snowflake.connector"):
@@ -142,14 +150,16 @@ def doctor():
                   "This flow only needs read access. Use a read-only role (see snowflake_setup.sql).")
         except Exception as e:  # a bad login shows as a Snowflake error; show its first line, never the settings
             check("Snowflake login works", "FAIL", "Could not log in: " + str(e).split("\n")[0][:160] +
-                  ". Check account, user, password, role and warehouse in .env.")
+                  ". Check account, user, key file (or password), role and warehouse in .env.")
     else:
         check("Snowflake login works", "FAIL", "Fix the items above first.")
 
-    key = env.get("ANTHROPIC_API_KEY", "").strip()
-    check("Anthropic API key is set", "PASS" if key.startswith("sk-ant-") else "WARN" if key else "FAIL",
-          "Needed for KPI suggestions, the summary and the chatbot. Run: python flow.py init  "
-          "(set but not starting with sk-ant-? check it is a real key). The key is not tested live.")
+    sys.path.insert(0, HERE)
+    import aiconn
+    problem = aiconn.llm_problem(env)
+    s = aiconn.llm_settings(env)
+    check(f"AI model is set ({s['provider']}{', ' + s['model'] if s['model'] else ''})", "FAIL" if problem else "PASS",
+          (problem or "") + ". Needed for KPI suggestions, the summary and the chatbot. The key is not tested live.")
     bad = results.count("FAIL")
     print("\n" + ("All good. Start with: python flow.py connect" if not bad else f"{bad} thing(s) to fix before you start."))
     sys.exit(1 if bad else 0)

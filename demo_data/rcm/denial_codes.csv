@@ -1,0 +1,11 @@
+DENIAL_CODE,DENIAL_REASON,DENIAL_CATEGORY,RCM_STAGE,PREVENTABLE
+CO-197,Prior authorization missing,Authorization,Front end,Y
+CO-27,Coverage ended before the service date,Eligibility,Front end,Y
+CO-22,Another insurer should pay first,Eligibility,Front end,Y
+CO-96,Service not covered by the plan,Non-covered,Front end,N
+CO-16,Missing or incorrect claim information,Claim data errors,Middle,Y
+CO-11,Diagnosis does not support the procedure,Coding,Middle,Y
+CO-4,Wrong or missing procedure modifier,Coding,Middle,Y
+CO-50,Not considered medically necessary,Clinical,Middle,N
+CO-29,Filing deadline missed,Timely filing,Back end,Y
+CO-18,Duplicate claim,Duplicate,Back end,Y

@@ -1,0 +1,376 @@
+meta:
+  title: 'Lakeside Health: where are we losing money to denials?'
+  status: approved
+  audience: Revenue Cycle Director and CFO
+  source: HEALTHCARE_RCM.DENIALS.VW_CLAIMS_BAS
+  date_column: SERVICE_MONTH
+  comparison: none
+  period_label: auto
+  caveats:
+  - 'Synthetic practice data: no real patients, hospitals or insurers (Medicare and Medicaid are public programme names).'
+  - Data as of 18 Dec 2026. Pending claims are excluded from denial rates.
+  - Denial rate by count treats partially paid claims as denials.
+filters:
+- id: f_month
+  column: SERVICE_MONTH
+  type: date/month-year
+  label: Service month
+- id: f_payer
+  column: PAYER_NAME
+  type: string
+  label: Insurer
+- id: f_dept
+  column: DEPARTMENT_NAME
+  type: string
+  label: Department
+kpis:
+- id: denied_value
+  name: Denied value
+  definition: 'Money not paid on the first decision: expected minus paid, for denied and partially paid claims.'
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid'), EXPECTED_AMOUNT - PAID_AMOUNT, 0))
+  format: usd
+  value: 1201578.12
+- id: denial_rate_value
+  name: Denial rate ($)
+  definition: Denied value as a share of the expected value of all decided claims (pending excluded).
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid'), EXPECTED_AMOUNT - PAID_AMOUNT, 0)) / NULLIF(SUM(IFF(CLAIM_STATUS <> 'Pending', EXPECTED_AMOUNT, 0)), 0)
+  format: percent
+  value: 0.1378
+- id: denial_rate_count
+  name: Denial rate (#)
+  definition: Denied or partially paid claims as a share of decided claims (pending excluded), at the first decision.
+  sql: COUNT_IF(CLAIM_STATUS IN ('Denied','Partially paid')) / NULLIF(COUNT_IF(CLAIM_STATUS <> 'Pending'), 0)
+  format: percent
+  value: 0.1041
+- id: preventable_share
+  name: Preventable
+  definition: Share of denied value whose reason is marked preventable in the denial-code lookup.
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND PREVENTABLE = 'Y', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) / NULLIF(SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid'), EXPECTED_AMOUNT - PAID_AMOUNT,
+    0)), 0)
+  format: percent
+  value: 0.9062
+- id: appeal_win_rate
+  name: Appeal win rate
+  definition: Appeals the hospital won (overturned) as a share of appeals already decided.
+  sql: COUNT_IF(APPEAL_OUTCOME = 'Overturned') / NULLIF(COUNT_IF(APPEAL_OUTCOME IN ('Overturned','Upheld')), 0)
+  format: percent
+  value: 0.4878
+- id: recoverable_value
+  name: Recoverable now
+  definition: Denied value not yet appealed whose appeal deadline is on or after the data date (18 Dec 2026).
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND APPEAL_FILED = 'N' AND APPEAL_DEADLINE >= DATA_AS_OF, EXPECTED_AMOUNT - PAID_AMOUNT, 0))
+  format: usd
+  value: 691813.77
+- id: claims
+  name: Claims
+  definition: Number of claims for services in the period.
+  sql: COUNT(*)
+  format: integer
+  value: 6000.0
+- id: clean_claim_rate
+  name: Clean claim rate
+  definition: Decided claims paid in full on the first decision.
+  sql: COUNT_IF(CLAIM_STATUS = 'Paid') / NULLIF(COUNT_IF(CLAIM_STATUS <> 'Pending'), 0)
+  format: percent
+  value: 0.8959
+- id: appeal_rate
+  name: Appeal rate
+  definition: Share of denied or partially paid claims that were appealed.
+  sql: COUNT_IF(CLAIM_STATUS IN ('Denied','Partially paid') AND APPEAL_FILED = 'Y') / NULLIF(COUNT_IF(CLAIM_STATUS IN ('Denied','Partially paid')), 0)
+  format: percent
+  value: 0.2973
+- id: prior_auth_denied_value
+  name: Prior-auth denied value
+  definition: Denied value where the reason is a missing prior authorization (CO-197).
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DENIAL_CODE = 'CO-197', EXPECTED_AMOUNT - PAID_AMOUNT, 0))
+  format: usd
+  value: 613440.02
+- id: timely_filing_loss
+  name: Timely-filing loss
+  definition: Denied value where the claim was filed after the insurer's deadline (CO-29).
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DENIAL_CODE = 'CO-29', EXPECTED_AMOUNT - PAID_AMOUNT, 0))
+  format: usd
+  value: 48018.61
+- id: lost_for_good
+  name: Lost for good
+  definition: Denied value never appealed whose appeal deadline has already passed.
+  sql: SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND APPEAL_FILED = 'N' AND APPEAL_DEADLINE < DATA_AS_OF, EXPECTED_AMOUNT - PAID_AMOUNT, 0))
+  format: usd
+  value: 189575.21
+- id: recovered_value
+  name: Recovered through appeals
+  definition: Money won back through overturned appeals.
+  sql: SUM(RECOVERED_AMOUNT)
+  format: usd
+  value: 125175.77
+- id: avg_days_to_decision
+  name: Average days to decision
+  definition: Average days from claim submission to the insurer's decision (decided claims).
+  sql: AVG(DATEDIFF('day', SUBMITTED_DATE, DECISION_DATE))
+  format: decimal2
+  value: 31.2009
+layout:
+- id: header
+  type: text
+  text: '{{title}} — {{period_label}}'
+  row: 0
+  col: 0
+  size_x: 24
+  size_y: 2
+- id: k_denied_value
+  type: kpi
+  kpi: denied_value
+  row: 2
+  col: 0
+  size_x: 4
+  size_y: 3
+- id: k_denial_rate_value
+  type: kpi
+  kpi: denial_rate_value
+  row: 2
+  col: 4
+  size_x: 4
+  size_y: 3
+- id: k_denial_rate_count
+  type: kpi
+  kpi: denial_rate_count
+  row: 2
+  col: 8
+  size_x: 4
+  size_y: 3
+- id: k_preventable_share
+  type: kpi
+  kpi: preventable_share
+  row: 2
+  col: 12
+  size_x: 4
+  size_y: 3
+- id: k_appeal_win_rate
+  type: kpi
+  kpi: appeal_win_rate
+  row: 2
+  col: 16
+  size_x: 4
+  size_y: 3
+- id: k_recoverable_value
+  type: kpi
+  kpi: recoverable_value
+  row: 2
+  col: 20
+  size_x: 4
+  size_y: 3
+- id: c_stage
+  type: bar
+  title: Denied value by revenue-cycle stage (USD)
+  x: RCM_STAGE
+  y: denied_value
+  filter: RCM_STAGE IS NOT NULL
+  row: 5
+  col: 0
+  size_x: 10
+  size_y: 7
+  x_title: Revenue-cycle stage (where the mistake happened)
+- id: c_pa_trend
+  type: sql
+  display: line
+  title: Prior-auth denied value by month and insurer (USD)
+  row: 5
+  col: 10
+  size_x: 14
+  size_y: 7
+  sql: 'SELECT SERVICE_MONTH AS "Month", PAYER_NAME AS "Insurer", SUM(IFF(CLAIM_STATUS IN (''Denied'',''Partially paid'') AND DENIAL_CODE = ''CO-197'', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS "Prior-auth
+    denied value"
+
+    FROM {{source}} {{where}}
+
+    GROUP BY 1, 2 ORDER BY 1, 2'
+  settings:
+    graph.dimensions:
+    - Month
+    - Insurer
+    graph.metrics:
+    - Prior-auth denied value
+    graph.x_axis.title_text: Service month
+    graph.y_axis.title_text: Prior-auth denied value (USD)
+    series_settings:
+      Medicare:
+        color: '#B8C2CC'
+      State Medicaid Plan:
+        color: '#B8C2CC'
+      Summit Health Plan:
+        color: '#FD9405'
+      Crestview Insurance:
+        color: '#B8C2CC'
+      Harborline Health:
+        color: '#B8C2CC'
+      Pinecrest Care Network:
+        color: '#B8C2CC'
+    column_settings:
+      '["name","Prior-auth denied value"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+- id: c_heatmap
+  type: sql
+  display: table
+  title: 'Denied value: insurer × department (USD)'
+  row: 12
+  col: 0
+  size_x: 24
+  size_y: 6
+  sql: "SELECT PAYER_NAME AS \"Insurer\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DEPARTMENT_NAME = 'Radiology', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"Radiology\",\n  SUM(IFF(CLAIM_STATUS\
+    \ IN ('Denied','Partially paid') AND DEPARTMENT_NAME = 'Orthopedics', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"Orthopedics\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DEPARTMENT_NAME\
+    \ = 'Cardiology', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"Cardiology\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DEPARTMENT_NAME = 'Emergency', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS\
+    \ \"Emergency\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid') AND DEPARTMENT_NAME = 'Oncology', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"Oncology\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially\
+    \ paid') AND DEPARTMENT_NAME = 'Primary Care', EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"Primary Care\",\n  SUM(IFF(CLAIM_STATUS IN ('Denied','Partially paid'), EXPECTED_AMOUNT - PAID_AMOUNT, 0)) AS \"\
+    Total\"\nFROM {{source}} {{where}}\nGROUP BY 1 ORDER BY \"Total\" DESC"
+  settings:
+    table.column_formatting:
+    - id: 0
+      columns:
+      - Radiology
+      - Orthopedics
+      - Cardiology
+      - Emergency
+      - Oncology
+      - Primary Care
+      type: range
+      colors:
+      - '#FFFFFF'
+      - '#FD9405'
+      min_type: custom
+      max_type: custom
+      min_value: 0
+      max_value: 300000
+      highlight_row: false
+    column_settings:
+      '["name","Radiology"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Orthopedics"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Cardiology"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Emergency"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Oncology"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Primary Care"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+      '["name","Total"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+- id: c_reasons
+  type: sql
+  display: row
+  title: Top denial reasons by denied value (USD)
+  row: 18
+  col: 0
+  size_x: 12
+  size_y: 8
+  sql: 'SELECT DENIAL_REASON AS "Reason", SUM(EXPECTED_AMOUNT - PAID_AMOUNT) AS "Denied value"
+
+    FROM {{source}} {{where}} AND CLAIM_STATUS IN (''Denied'',''Partially paid'')
+
+    GROUP BY 1 ORDER BY 2 DESC'
+  settings:
+    graph.dimensions:
+    - Reason
+    graph.metrics:
+    - Denied value
+    graph.show_values: true
+    series_settings:
+      Denied value:
+        color: '#FD9405'
+    column_settings:
+      '["name","Denied value"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+- id: c_funnel
+  type: sql
+  display: row
+  title: 'Appeals: how many denials we fight, and how many we win (claims)'
+  row: 18
+  col: 12
+  size_x: 12
+  size_y: 8
+  sql: "WITH f AS (\n  SELECT COUNT_IF(CLAIM_STATUS IN ('Denied','Partially paid')) AS d, COUNT_IF(CLAIM_STATUS IN ('Denied','Partially paid') AND APPEAL_FILED = 'Y') AS a,\n         COUNT_IF(APPEAL_OUTCOME\
+    \ IN ('Overturned','Upheld')) AS dc, COUNT_IF(APPEAL_OUTCOME = 'Overturned') AS w\n  FROM {{source}} {{where}})\nSELECT '1. Denied or partly paid' AS \"Step\", d AS \"Claims\" FROM f\nUNION ALL SELECT\
+    \ '2. Appealed', a FROM f\nUNION ALL SELECT '3. Appeal decided', dc FROM f\nUNION ALL SELECT '4. Won', w FROM f\nORDER BY 1"
+  settings:
+    graph.dimensions:
+    - Step
+    graph.metrics:
+    - Claims
+    graph.show_values: true
+    series_settings:
+      Claims:
+        color: '#031134'
+    graph.x_axis.title_text: Claims
+- id: c_recover
+  type: sql
+  display: table
+  title: 'Recover these: denials still inside the appeal window, soonest deadline first'
+  row: 26
+  col: 0
+  size_x: 24
+  size_y: 8
+  sql: "SELECT CLAIM_ID AS \"Claim\", PAYER_NAME AS \"Insurer\", DEPARTMENT_NAME AS \"Department\", DENIAL_CODE AS \"Code\", DENIAL_REASON AS \"Reason\",\n       EXPECTED_AMOUNT - PAID_AMOUNT AS \"Amount\
+    \ at risk\", APPEAL_DEADLINE AS \"Appeal by\", DATEDIFF('day', DATA_AS_OF, APPEAL_DEADLINE) AS \"Days left\"\nFROM {{source}} {{where}} AND CLAIM_STATUS IN ('Denied','Partially paid') AND APPEAL_FILED\
+    \ = 'N' AND APPEAL_DEADLINE >= DATA_AS_OF\nORDER BY \"Days left\", \"Amount at risk\" DESC"
+  settings:
+    table.column_formatting:
+    - id: 0
+      columns:
+      - Days left
+      type: single
+      operator: <=
+      value: 7
+      color: '#FD9405'
+      highlight_row: true
+    column_settings:
+      '["name","Amount at risk"]':
+        number_style: currency
+        currency: USD
+        currency_style: symbol
+        decimals: 0
+- id: narrative
+  type: text
+  text: '{{narrative}}'
+  row: 34
+  col: 0
+  size_x: 24
+  size_y: 5
+- id: footer
+  type: text
+  text: '{{caveats}}'
+  row: 39
+  col: 0
+  size_x: 24
+  size_y: 2
+style:
+  accent: '#FD9405'
+  context: '#B8C2CC'
+  alert: '#C0392B'

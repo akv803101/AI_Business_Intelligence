@@ -29,3 +29,14 @@ workspaces/
 .DS_Store
 __pycache__/
 *.bak
+
+# Snowflake key-pair login (private keys never leave this laptop)
+keys/
+*.p8
+.env.backup*
+
+# Machine-specific or generated (Tableau extract, logs, account-specific setup)
+.mcp.json
+hyperd.log
+*.hyper
+snowflake_setup_rcm.sql

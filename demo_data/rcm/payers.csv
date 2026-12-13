@@ -1,0 +1,7 @@
+PAYER_ID,PAYER_NAME,PAYER_TYPE,TIMELY_FILING_DAYS,APPEAL_WINDOW_DAYS
+P01,Medicare,Medicare,365,120
+P02,State Medicaid Plan,Medicaid,180,90
+P03,Summit Health Plan,Commercial,90,180
+P04,Crestview Insurance,Commercial,120,180
+P05,Harborline Health,Commercial,90,60
+P06,Pinecrest Care Network,Commercial,120,60
